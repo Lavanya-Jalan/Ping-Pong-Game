@@ -1,62 +1,90 @@
-<html>
-    <head>
-        <title>AI PING PONG GAME</title>
- 
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.0/css/bootstrap.min.css">
-        <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.4.1/jquery.min.js"></script>
-        <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.0/js/bootstrap.min.js"></script>
-     
-        <link rel="stylesheet" href="style.css">
-        <script src="https://unpkg.com/ml5@0.4.3/dist/ml5.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.0.0/p5.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.0.0/addons/p5.sound.min.js"></script>   
-    </head>
-    <body background="background1.jpg">
-        <center>
 
-            <div class="btn btn-warning heading">
-              <h3>AI PING PONG GAME </h3>
-              <button class="btn btn-warning"  data-toggle="modal" data-target="#myModal">Instruction</button>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Ping Pong</title>
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-converter@4.22.0/dist/tf-converter.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgl@4.22.0/dist/tf-backend-webgl.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js"></script>
+    <script defer src="main.js"></script>
+</head>
+
+<body>
+    <main class="page">
+        <header class="top">
+            <div>
+                <p class="eyebrow">A MOTION CONTROLLED GAME</p>
+                <h1>AI Ping Pong</h1>
             </div>
-      
-            <br><br>
-            <button class="btn btn-success" onclick="startGame()" id="start">Play Game</button>
-            <br><br>
-            <h3 id="status" class="btn btn-default"></h3>
-            <br><br>
-            <div id="canvas"></div>
-            <br><br>
-            <button onclick="restart()" class="btn btn-danger" id="restart">Restart</button>
-            <br><br>
-            
-            <h4>Developed By : Lavanya</h4>
-        
-            <div id="myModal" class="modal fade ">
-              <div class="modal-dialog" >
-                <!-- Modal content-->
-                <div class="modal-content">
-            
-                  <div class="modal-header">
-                    <button class="close" data-dismiss="modal">&times;</button>
-                    <h3>Instructions</h#>
-                  </div>
-            
-                   <div class="modal-body">
-                       <ol>
-                           <li>First keep your laptop screen straight</li>
-                           <li>Move yourself approximately 3-4 feet away from the laptop</li>
-                           <li>Move your right wrist in an ascending and decending manner, a red dot should appear on your right wrist</li>
-                           <li>Now press the play button, and again move yourself 3-4 feet away from laptop</li>
-                           <li>The red paddel is your paddel, that will move as per the movement of your right wrist</li>
-                       </ol>
-                    </div>
-      
+            <div class="model-status">
+                <span id="statusDot"></span>
+                <span id="modelStatus">Model not loaded</span>
+            </div>
+        </header>
+
+        <section class="game-section">
+            <div class="scoreboard">
+                <div class="score">
+                    <span>PLAYER</span>
+                    <strong id="playerScore">0</strong>
                 </div>
-              </div>
+                <div class="score-divider">:</div>
+                <div class="score">
+                    <span>COMPUTER</span>
+                    <strong id="computerScore">0</strong>
+                </div>
             </div>
-      </center>
 
-<script src="main.js"></script>
+            <div class="game-container">
+                <canvas id="gameCanvas" width="900" height="540"></canvas>
+
+                <div class="game-overlay" id="gameOverlay">
+                    <h2 id="overlayTitle">Ready to play?</h2>
+                    <p id="overlayText">Start your camera and position yourself in front of it.</p>
+                    <button id="overlayStart">Start Game</button>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button id="cameraButton">Enable Camera</button>
+                <button id="startButton" disabled>Start Game</button>
+                <button id="restartButton">Restart</button>
+            </div>
+
+            <p id="gameStatus">Enable your camera to begin.</p>
+        </section>
+
+        <section class="bottom-section">
+            <div class="camera-panel">
+                <div class="section-heading">
+                    <h3>Camera preview</h3>
+                    <span id="cameraStatus">OFF</span>
+                </div>
+                <video id="camera" autoplay muted playsinline></video>
+            </div>
+
+            <div class="instructions">
+                <h3>How to play</h3>
+                <ol>
+                    <li>Allow access to your webcam.</li>
+                    <li>Stand where your upper body is visible.</li>
+                    <li>Move your right wrist up and down to control the red paddle.</li>
+                    <li>The computer controls the opposite paddle.</li>
+                    <li>First to five points wins.</li>
+                </ol>
+                <p class="note">Good lighting and a clear view of your upper body will help the tracking work better.</p>
+            </div>
+        </section>
+
+        <footer>
+            <span>AI Ping Pong</span>
+            <span>Built by Lavanya</span>
+        </footer>
+    </main>
 </body>
 </html>
