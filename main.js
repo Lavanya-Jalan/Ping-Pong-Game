@@ -1,226 +1,520 @@
-var paddle2 =10,paddle1=10;
 
-var paddle1X = 10,paddle1Height = 110;
-var paddle2Y = 685,paddle2Height = 70;
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const video = document.getElementById("camera");
 
-var score1 = 0, score2 =0;
-var paddle1Y;
+const cameraButton = document.getElementById("cameraButton");
+const startButton = document.getElementById("startButton");
+const restartButton = document.getElementById("restartButton");
+const overlayStart = document.getElementById("overlayStart");
 
-var  playerscore =0;
+const modelStatus = document.getElementById("modelStatus");
+const cameraStatus = document.getElementById("cameraStatus");
+const gameStatus = document.getElementById("gameStatus");
+const statusDot = document.getElementById("statusDot");
 
-var pcscore =0;
+const playerScoreDisplay = document.getElementById("playerScore");
+const computerScoreDisplay = document.getElementById("computerScore");
 
-var ball = {
-    x:350/2,
-    y:480/2,
-    r:20,
-    dx:3,
-    dy:3
+const overlay = document.getElementById("gameOverlay");
+const overlayTitle = document.getElementById("overlayTitle");
+const overlayText = document.getElementById("overlayText");
+
+const WIDTH = canvas.width;
+const HEIGHT = canvas.height;
+
+const PADDLE_WIDTH = 13;
+const PADDLE_HEIGHT = 105;
+const BALL_RADIUS = 10;
+const WINNING_SCORE = 5;
+
+let stream = null;
+let detector = null;
+let modelReady = false;
+let cameraReady = false;
+let gameRunning = false;
+let poseLoopActive = false;
+
+let wristY = HEIGHT / 2;
+let wristDetected = false;
+
+let playerScore = 0;
+let computerScore = 0;
+
+let previousTime = 0;
+
+const player = {
+    x: 35,
+    y: HEIGHT / 2 - PADDLE_HEIGHT / 2
+};
+
+const computer = {
+    x: WIDTH - 48,
+    y: HEIGHT / 2 - PADDLE_HEIGHT / 2
+};
+
+const ball = {
+    x: WIDTH / 2,
+    y: HEIGHT / 2,
+    vx: 5,
+    vy: 3
+};
+
+function updateStatus(message, state) {
+    modelStatus.textContent = message;
+
+    statusDot.className = state || "";
 }
 
-rightWristY = 0;
-rightWristX = 0;
-scoreRightWrist = 0;
+async function loadDetector() {
+    if (detector) return;
 
-game_status = "";
+    updateStatus("Loading MoveNet...", "");
 
+    try {
+        await tf.setBackend("webgl");
+        await tf.ready();
 
+        detector = await poseDetection.createDetector(
+            poseDetection.SupportedModels.MoveNet,
+            {
+                modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING,
+                enableSmoothing: true
+            }
+        );
 
- function preload() {
-  ball_touch_paddel = loadSound("ball_touch_paddel.wav");
-  missed = loadSound("missed.wav");
-}
+        modelReady = true;
 
-function setup(){
-var canvas =  createCanvas(700,600);
-canvas.parent('canvas');
+        updateStatus("MoveNet ready", "ready");
 
-video = createCapture(VIDEO);
-video.size(700, 600);
-video.hide();
+    } catch (error) {
+        console.error(error);
 
-poseNet = ml5.poseNet(video, modelLoaded);
-poseNet.on('pose', gotPoses);
-}
+        updateStatus("Model loading failed", "error");
 
-function modelLoaded() {
-  console.log('PoseNet Is Initialized');
-}
-
-function gotPoses(results)
-{
-  if(results.length > 0)
-  {
-
-    rightWristY = results[0].pose.rightWrist.y;
-    rightWristX = results[0].pose.rightWrist.x;
-    scoreRightWrist =  results[0].pose.keypoints[10].score;
-    console.log(scoreRightWrist);
-  }
-}
-
-function startGame()
-{
-  game_status = "start";
-  document.getElementById("status").innerHTML = "Game Is Loading";
-}
-
-function draw(){
-
-  background(0); 
-  image(video, 0, 0, 700, 600);
-
-  fill("black");
-  stroke("black");
-  rect(680,0,20,700);
-
-  fill("black");
-  stroke("black");
-  rect(0,0,20,700);
-
-  if(scoreRightWrist > 0.2)
-  {
-    fill("red");
-    stroke("red");
-    circle(rightWristX, rightWristY, 30);
-  }
-
-  if(game_status == "start")
-  {
-    document.getElementById("status").innerHTML = "Game Is Loaded";
-    
-    paddleInCanvas();
-        
-   
-    fill(250,0,0);
-    stroke(0,0,250);
-    strokeWeight(0.5);
-    paddle1Y = rightWristY; 
-    rect(paddle1X,paddle1Y,paddle1,paddle1Height,100);
-
-
-   
-    fill("#FFA500");
-    stroke("#FFA500");
-    var paddle2y =ball.y-paddle2Height/2;  rect(paddle2Y,paddle2y,paddle2,paddle2Height,100);
-    
-   
-    midline();
-    
-   
-    drawScore();
-
-   
-    models();
-
-    
-    move();
-
-    }
-
-  }
-
-
-
-
-function reset(){
-   ball.x = width/2+100,
-   ball.y = height/2+100;
-   ball.dx=3;
-   ball.dy =3;   
-}
-
-
-
-function midline(){
-    for(i=0;i<480;i+=10) {
-    var y = 0;
-    fill("white");
-    stroke(0);
-    rect(width/2,y+i,10,480);
+        throw error;
     }
 }
 
+async function startCamera() {
+    try {
+        cameraButton.disabled = true;
 
+        gameStatus.textContent = "Requesting camera access...";
 
-function drawScore(){
-    textAlign(CENTER);
-    textSize(20);
-    fill("white");
-    stroke(250,0,0)
-    text("Player:",100,50)
-    text(playerscore,140,50);
-    text("Computer:",500,50)
-    text(pcscore,555,50)
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                width: 640,
+                height: 480,
+                facingMode: "user"
+            },
+            audio: false
+        });
+
+        video.srcObject = stream;
+
+        await video.play();
+
+        cameraReady = true;
+
+        cameraStatus.textContent = "ON";
+
+        await loadDetector();
+
+        startButton.disabled = false;
+
+        gameStatus.textContent =
+            "Camera and body tracking are ready.";
+
+        cameraButton.textContent = "Camera Enabled";
+
+        if (!poseLoopActive) {
+            poseLoopActive = true;
+            detectPose();
+        }
+
+    } catch (error) {
+        console.error(error);
+
+        cameraButton.disabled = false;
+
+        gameStatus.textContent =
+            "Unable to start camera or load model. Check your connection and permissions.";
+
+        cameraStatus.textContent = "OFF";
+    }
 }
 
+async function detectPose() {
+    while (poseLoopActive && cameraReady && detector) {
+        try {
+            const poses = await detector.estimatePoses(video);
 
+            if (poses.length > 0) {
+                const rightWrist = poses[0].keypoints.find(
+                    point => point.name === "right_wrist"
+                );
 
-function move(){
-   fill(50,350,0);
-   stroke(255,0,0);
-   strokeWeight(0.5);
-   ellipse(ball.x,ball.y,ball.r,20)
-   ball.x = ball.x + ball.dx;
-   ball.y = ball.y + ball.dy;
-   if(ball.x+ball.r>width-ball.r/2){
-       ball.dx=-ball.dx-0.5;       
-   }
-  if (ball.x-2.5*ball.r/2< 0){
-  if (ball.y >= paddle1Y&& ball.y <= paddle1Y + paddle1Height) {
-    ball.dx = -ball.dx+0.5; 
-    ball_touch_paddel.play();
-  }
-  else{
-    pcscore++;
-    missed.play();
-    reset();
-    navigator.vibrate(100);
-  }
-}
-if(pcscore ==4){
-    fill("#FFA500");
-    stroke(0)
-    rect(0,0,width,height-1);
-    fill("white");
-    stroke("white");
-    textSize(25);
-    text("Game Over!",width/2,height/2);
-    text("Press Restart button to play again!",width/2,height/2+30)
-    noLoop();
-    pcscore = 0;
-}
-   if(ball.y+ball.r > height || ball.y-ball.r <0){
-       ball.dy =- ball.dy;
-   }   
+                if (rightWrist && rightWrist.score > 0.25) {
+                    wristY =
+                        rightWrist.y * HEIGHT / video.videoHeight;
+
+                    wristDetected = true;
+                } else {
+                    wristDetected = false;
+                }
+
+            } else {
+                wristDetected = false;
+            }
+
+        } catch (error) {
+            console.error("Pose detection error:", error);
+            wristDetected = false;
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 80));
+    }
 }
 
+function resetBall(direction) {
+    ball.x = WIDTH / 2;
+    ball.y = HEIGHT / 2;
 
+    ball.vx = 5 * direction;
+    ball.vy = (Math.random() * 4) - 2;
 
-function models(){
-    textSize(18);
-    fill(255);
-    noStroke();
-    text("Width:"+width,135,15);
-    text("Speed:"+abs(ball.dx),50,15);
-    text("Height:"+height,235,15)
+    if (Math.abs(ball.vy) < 1.2) {
+        ball.vy = 1.5;
+    }
+
+    player.y = HEIGHT / 2 - PADDLE_HEIGHT / 2;
+    computer.y = HEIGHT / 2 - PADDLE_HEIGHT / 2;
 }
 
-
-
-function paddleInCanvas(){
-  if(mouseY+paddle1Height > height){
-    mouseY=height-paddle1Height;
-  }
-  if(mouseY < 0){
-    mouseY =0;
-  }
- 
-  
+function updateScore() {
+    playerScoreDisplay.textContent = playerScore;
+    computerScoreDisplay.textContent = computerScore;
 }
 
-function restart()
-{
-  pcscore = 0;
-  loop();
+function finishGame(winner) {
+    gameRunning = false;
+
+    overlay.classList.remove("hidden");
+
+    overlayTitle.textContent =
+        winner === "player" ? "You win!" : "Computer wins";
+
+    overlayText.textContent =
+        `${playerScore} - ${computerScore}`;
+
+    overlayStart.textContent = "Play Again";
+
+    gameStatus.textContent =
+        winner === "player" ? "Congratulations!" : "Match finished.";
 }
+
+function startGame() {
+    if (!cameraReady || !modelReady) {
+        gameStatus.textContent =
+            "Enable the camera and wait for the model to load.";
+
+        return;
+    }
+
+    playerScore = 0;
+    computerScore = 0;
+
+    updateScore();
+
+    resetBall(Math.random() > 0.5 ? 1 : -1);
+
+    gameRunning = true;
+
+    overlay.classList.add("hidden");
+
+    gameStatus.textContent =
+        "Game in progress. Move your right wrist to control the paddle.";
+
+    previousTime = performance.now();
+}
+
+function restartGame() {
+    playerScore = 0;
+    computerScore = 0;
+
+    updateScore();
+
+    resetBall(Math.random() > 0.5 ? 1 : -1);
+
+    gameRunning = false;
+
+    overlay.classList.remove("hidden");
+
+    overlayTitle.textContent = "Ready for another match?";
+
+    overlayText.textContent =
+        "Move your right wrist to control your paddle.";
+
+    overlayStart.textContent = "Start Game";
+
+    gameStatus.textContent = "Match reset.";
+}
+
+function movePaddles(delta) {
+    if (wristDetected) {
+        const targetY = wristY - PADDLE_HEIGHT / 2;
+
+        player.y += (targetY - player.y) * 0.22 * delta;
+    }
+
+    player.y = Math.max(
+        0,
+        Math.min(HEIGHT - PADDLE_HEIGHT, player.y)
+    );
+
+    const targetComputerY =
+        ball.vx > 0
+            ? ball.y - PADDLE_HEIGHT / 2
+            : HEIGHT / 2 - PADDLE_HEIGHT / 2;
+
+    const difference = targetComputerY - computer.y;
+
+    const computerSpeed = 4.2 * delta;
+
+    computer.y += Math.max(
+        -computerSpeed,
+        Math.min(computerSpeed, difference)
+    );
+
+    computer.y = Math.max(
+        0,
+        Math.min(HEIGHT - PADDLE_HEIGHT, computer.y)
+    );
+}
+
+function checkPaddleCollision() {
+    if (
+        ball.vx < 0 &&
+        ball.x - BALL_RADIUS <= player.x + PADDLE_WIDTH &&
+        ball.x + BALL_RADIUS >= player.x &&
+        ball.y >= player.y &&
+        ball.y <= player.y + PADDLE_HEIGHT
+    ) {
+        ball.x = player.x + PADDLE_WIDTH + BALL_RADIUS;
+
+        ball.vx = Math.abs(ball.vx) * 1.04;
+
+        const hitPosition =
+            (ball.y - (player.y + PADDLE_HEIGHT / 2)) /
+            (PADDLE_HEIGHT / 2);
+
+        ball.vy = hitPosition * 5;
+    }
+
+    if (
+        ball.vx > 0 &&
+        ball.x + BALL_RADIUS >= computer.x &&
+        ball.x - BALL_RADIUS <= computer.x + PADDLE_WIDTH &&
+        ball.y >= computer.y &&
+        ball.y <= computer.y + PADDLE_HEIGHT
+    ) {
+        ball.x = computer.x - BALL_RADIUS;
+
+        ball.vx = -Math.abs(ball.vx) * 1.04;
+
+        const hitPosition =
+            (ball.y - (computer.y + PADDLE_HEIGHT / 2)) /
+            (PADDLE_HEIGHT / 2);
+
+        ball.vy = hitPosition * 5;
+    }
+
+    const maxSpeed = 10;
+
+    ball.vx = Math.max(
+        -maxSpeed,
+        Math.min(maxSpeed, ball.vx)
+    );
+
+    ball.vy = Math.max(
+        -maxSpeed,
+        Math.min(maxSpeed, ball.vy)
+    );
+}
+
+function updateBall(delta) {
+    ball.x += ball.vx * delta;
+    ball.y += ball.vy * delta;
+
+    if (ball.y - BALL_RADIUS <= 0) {
+        ball.y = BALL_RADIUS;
+        ball.vy = Math.abs(ball.vy);
+    }
+
+    if (ball.y + BALL_RADIUS >= HEIGHT) {
+        ball.y = HEIGHT - BALL_RADIUS;
+        ball.vy = -Math.abs(ball.vy);
+    }
+
+    checkPaddleCollision();
+
+    if (ball.x + BALL_RADIUS < 0) {
+        computerScore++;
+        updateScore();
+
+        if (computerScore >= WINNING_SCORE) {
+            finishGame("computer");
+        } else {
+            resetBall(1);
+        }
+    }
+
+    if (ball.x - BALL_RADIUS > WIDTH) {
+        playerScore++;
+        updateScore();
+
+        if (playerScore >= WINNING_SCORE) {
+            finishGame("player");
+        } else {
+            resetBall(-1);
+        }
+    }
+}
+
+function drawBackground() {
+    ctx.fillStyle = "#173b31";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    if (cameraReady && video.readyState >= 2) {
+        ctx.save();
+
+        ctx.translate(WIDTH, 0);
+        ctx.scale(-1, 1);
+
+        ctx.globalAlpha = 0.16;
+
+        ctx.drawImage(video, 0, 0, WIDTH, HEIGHT);
+
+        ctx.restore();
+
+        ctx.globalAlpha = 1;
+    }
+
+    ctx.fillStyle = "rgba(12, 36, 29, 0.66)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+}
+
+function drawCourt() {
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.lineWidth = 2;
+
+    ctx.strokeRect(15, 15, WIDTH - 30, HEIGHT - 30);
+
+    ctx.setLineDash([9, 10]);
+
+    ctx.beginPath();
+    ctx.moveTo(WIDTH / 2, 15);
+    ctx.lineTo(WIDTH / 2, HEIGHT - 15);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+}
+
+function drawPaddles() {
+    ctx.fillStyle = "#e35d52";
+
+    ctx.fillRect(
+        player.x,
+        player.y,
+        PADDLE_WIDTH,
+        PADDLE_HEIGHT
+    );
+
+    ctx.fillStyle = "#f1eee2";
+
+    ctx.fillRect(
+        computer.x,
+        computer.y,
+        PADDLE_WIDTH,
+        PADDLE_HEIGHT
+    );
+}
+
+function drawBall() {
+    ctx.beginPath();
+
+    ctx.arc(
+        ball.x,
+        ball.y,
+        BALL_RADIUS,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fillStyle = "#ffffff";
+
+    ctx.fill();
+}
+
+function drawTrackingStatus() {
+    ctx.font = "13px Arial";
+
+    ctx.fillStyle = "#ffffff";
+
+    ctx.fillText(
+        wristDetected ? "WRIST TRACKING ACTIVE" : "LOOKING FOR WRIST...",
+        28,
+        HEIGHT - 27
+    );
+}
+
+function draw() {
+    drawBackground();
+    drawCourt();
+    drawPaddles();
+    drawBall();
+
+    if (cameraReady) {
+        drawTrackingStatus();
+    }
+}
+
+function gameLoop(time) {
+    const delta = previousTime
+        ? Math.min((time - previousTime) / 16.67, 2)
+        : 1;
+
+    previousTime = time;
+
+    if (gameRunning) {
+        movePaddles(delta);
+        updateBall(delta);
+    }
+
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+cameraButton.addEventListener("click", startCamera);
+
+startButton.addEventListener("click", startGame);
+
+overlayStart.addEventListener("click", startGame);
+
+restartButton.addEventListener("click", restartGame);
+
+window.addEventListener("beforeunload", function () {
+    poseLoopActive = false;
+
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+    }
+
+    if (detector) {
+        detector.dispose();
+    }
+});
+
+requestAnimationFrame(gameLoop);
